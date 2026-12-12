@@ -1,17 +1,26 @@
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { ComponentType } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Plus,
-  FileText,
-  Clock,
-  RefreshCcw,
-  Zap,
   Activity,
   AlertCircle,
-  Pencil
+  Check,
+  Clock,
+  Copy,
+  FileText,
+  Pencil,
+  Plus,
+  RefreshCcw,
+  Search,
+  Tags,
+  Users,
 } from 'lucide-react';
 import { metadataApi } from '../utils/api';
 import type { MetadataRecord } from '../types';
+
+/** Syriac Unicode block: U+0700–U+074F */
+const SYRIAC_RE = /[\u0700-\u074F]/;
+const containsSyriac = (value?: string | null): boolean => !!value && SYRIAC_RE.test(value);
 
 // Utility formatters
 const formatDate = (dateString?: string) => {
@@ -29,28 +38,72 @@ const formatDate = (dateString?: string) => {
 
 const numberFmt = (n: number) => new Intl.NumberFormat().format(n);
 
+const truncateId = (id: string, len = 8) => (id.length > len ? `${id.slice(0, len)}…` : id);
+
+/** Deterministic soft palette for genre/category pill badges */
+const GENRE_PALETTE = ['badge-indigo', 'badge-amber', 'badge-emerald', 'badge-sky', 'badge-rose'];
+const genreBadgeClass = (genre: string): string => {
+  let hash = 0;
+  for (let i = 0; i < genre.length; i += 1) hash = (hash * 31 + genre.charCodeAt(i)) >>> 0;
+  return GENRE_PALETTE[hash % GENRE_PALETTE.length];
+};
+
+const getAuthorText = (record: MetadataRecord): string => {
+  const authors = record.metadata?.authors;
+  if (Array.isArray(authors)) return authors.filter(Boolean).join(', ');
+  if (typeof authors === 'string') return authors.trim();
+  return '';
+};
+
+/** Truncated monospace record ID with one-click copy-to-clipboard and tooltip */
+const CopyIdButton = ({ id }: { id: string }) => {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+    } catch {
+      /* Clipboard API unavailable in this context — still show feedback */
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      title={copied ? 'Copied!' : `Copy full ID — ${id}`}
+      aria-label={copied ? 'Copied record ID' : `Copy record ID ${id}`}
+      className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-mono text-xs text-slate-500 transition-all duration-150 hover:bg-slate-100 hover:text-slate-700"
+    >
+      {truncateId(id)}
+      {copied ? (
+        <Check className="h-3 w-3 text-emerald-600" aria-hidden="true" />
+      ) : (
+        <Copy
+          className="h-3 w-3 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+          aria-hidden="true"
+        />
+      )}
+    </button>
+  );
+};
+
 const Dashboard = () => {
-  const [recentRecords, setRecentRecords] = useState<MetadataRecord[]>([]);
-  const [totalRecords, setTotalRecords] = useState(0);
+  const [allRecords, setAllRecords] = useState<MetadataRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const [query, setQuery] = useState('');
+  const [genreFilter, setGenreFilter] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     setError(null);
     try {
       const records = await metadataApi.getAllRecords();
-      setTotalRecords(records.length);
-
-      const sorted = records
-        .sort((a, b) => {
-          const dateA = new Date(a.updatedAt || a.createdAt || 0).getTime();
-          const dateB = new Date(b.updatedAt || b.createdAt || 0).getTime();
-          return dateB - dateA;
-        })
-        .slice(0, 8); // show more in compact layout
-      setRecentRecords(sorted);
+      setAllRecords(records);
       setLastUpdated(new Date());
     } catch (err) {
       console.error('Error fetching records:', err);
@@ -71,233 +124,338 @@ const Dashboard = () => {
     await loadData();
   };
 
-  const updatedCount = useMemo(
-    () => recentRecords.filter(r => r.updatedAt && r.updatedAt !== r.createdAt).length,
-    [recentRecords]
-  );
+  /** Distinct genres across the corpus — powers filter pills and the KPI card */
+  const genres = useMemo(() => {
+    const set = new Set<string>();
+    allRecords.forEach((r) => {
+      const g = r.metadata?.genre;
+      if (typeof g === 'string' && g.trim()) set.add(g.trim());
+    });
+    return [...set].sort((a, b) => a.localeCompare(b));
+  }, [allRecords]);
 
   const uniqueAuthors = useMemo(() => {
     const set = new Set<string>();
-    recentRecords.forEach(r => {
-      const authors = r.metadata?.authors;
-      if (Array.isArray(authors)) authors.forEach(a => a && set.add(a));
-      else if (typeof authors === 'string' && authors.trim()) set.add(authors.trim());
+    allRecords.forEach((r) => {
+      const text = getAuthorText(r);
+      if (text) text.split(',').forEach((a) => a.trim() && set.add(a.trim().toLowerCase()));
     });
     return set.size;
-  }, [recentRecords]);
+  }, [allRecords]);
 
-  // Loading Skeletons
+  const updatedCount = useMemo(
+    () => allRecords.filter((r) => r.updatedAt && r.updatedAt !== r.createdAt).length,
+    [allRecords]
+  );
+
+  /** Client-side filtering: newest first, then free-text query and genre pill */
+  const filteredRecords = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return allRecords
+      .slice()
+      .sort((a, b) => {
+        const dateA = new Date(a.updatedAt || a.createdAt || 0).getTime();
+        const dateB = new Date(b.updatedAt || b.createdAt || 0).getTime();
+        return dateB - dateA;
+      })
+      .filter((r) => {
+        if (genreFilter) {
+          const g = typeof r.metadata?.genre === 'string' ? r.metadata.genre.trim() : '';
+          if (g.toLowerCase() !== genreFilter.toLowerCase()) return false;
+        }
+        if (!q) return true;
+        const haystack = `${r.metadata?.title ?? ''} ${getAuthorText(r)}`.toLowerCase();
+        return haystack.includes(q);
+      });
+  }, [allRecords, query, genreFilter]);
+
+  const recentRecords = useMemo(() => filteredRecords.slice(0, 8), [filteredRecords]);
+
+  // Loading Skeletons — mirrors final layout so nothing shifts on load
   if (loading) {
     return (
-      <div className="space-y-8 animate-in fade-in duration-500">
-        <div className="text-center space-y-3">
-          <div className="h-8 w-72 mx-auto bg-gradient-to-r from-indigo-200/60 via-purple-200/60 to-indigo-200/60 rounded animate-pulse" />
-          <div className="h-4 w-96 max-w-full mx-auto bg-indigo-100/60 rounded animate-pulse" />
+      <div className="space-y-6" aria-busy="true" aria-live="polite">
+        {/* Header skeleton */}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2">
+            <div className="skeleton h-8 w-64" />
+            <div className="skeleton h-4 w-80 max-w-full" />
+          </div>
+          <div className="flex gap-3">
+            <div className="skeleton h-10 w-28" />
+            <div className="skeleton h-10 w-36" />
+          </div>
         </div>
-        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-4">
+        {/* KPI skeleton */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="relative overflow-hidden rounded-xl bg-white/60 dark:bg-neutral-800/60 backdrop-blur border border-white/40 dark:border-neutral-700/40 shadow-sm p-5">
-              <div className="h-6 w-1/3 bg-indigo-100/70 dark:bg-neutral-700 rounded mb-4 animate-pulse" />
-              <div className="h-10 w-16 bg-indigo-200/70 dark:bg-neutral-600 rounded animate-pulse" />
+            <div key={i} className="card p-5">
+              <div className="skeleton h-3 w-24" />
+              <div className="skeleton mt-3 h-8 w-16" />
+              <div className="skeleton mt-3 h-3 w-32" />
             </div>
           ))}
         </div>
-        <div className="rounded-xl border border-white/40 dark:border-neutral-700/40 bg-white/70 dark:bg-neutral-800/60 backdrop-blur shadow-sm p-6">
-          <div className="h-6 w-40 bg-indigo-100/70 dark:bg-neutral-700 rounded mb-6 animate-pulse" />
-          <div className="space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="h-12 rounded-lg bg-indigo-50/70 dark:bg-neutral-700/60 animate-pulse" />
-            ))}
+        {/* Record list skeleton */}
+        <div className="card divide-y divide-slate-200">
+          <div className="px-5 py-4">
+            <div className="skeleton h-4 w-40" />
           </div>
+          {Array.from({ length: 5 }).map((_, i) => (
+            <div key={i} className="flex items-center gap-4 px-5 py-4">
+              <div className="flex-1 space-y-2">
+                <div className="skeleton h-4 w-2/3" />
+                <div className="skeleton h-3 w-1/3" />
+              </div>
+              <div className="skeleton h-8 w-20" />
+            </div>
+          ))}
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-10 animate-in fade-in duration-500" aria-live="polite">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 bg-clip-text text-transparent">
-            Metadata Dashboard
-          </h1>
-          <p className="text-sm md:text-base text-neutral-600 dark:text-neutral-300 leading-relaxed">
-            Overview of your corpus metadata. Create, track updates, and jump back into recent work quickly.
+    <div className="space-y-6" aria-live="polite">
+      {/* Compact horizontal page header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Metadata Dashboard</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Overview of your corpus metadata.
+            {lastUpdated && (
+              <span className="ml-2 text-xs text-slate-500">
+                Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            )}
           </p>
-          {lastUpdated && (
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">Updated {lastUpdated.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button
+            type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium bg-white/70 dark:bg-neutral-800/70 backdrop-blur border border-neutral-200/70 dark:border-neutral-700/60 shadow-sm hover:bg-white/90 dark:hover:bg-neutral-700 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            className="btn-secondary"
           >
-            <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+            <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             {refreshing ? 'Refreshing' : 'Refresh'}
           </button>
-          <Link
-            to="/create"
-            className="inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white shadow hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-indigo-500 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:via-purple-500 hover:to-indigo-500 transition"
-          >
-            <Plus className="h-4 w-4" /> New Record
+          <Link to="/create" className="btn-primary">
+            <Plus className="h-4 w-4" aria-hidden="true" /> New Record
           </Link>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+      {/* KPI stat cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="Total Records"
-          value={numberFmt(totalRecords)}
+          label="Total Records"
+          value={numberFmt(allRecords.length)}
+          caption="All metadata entries"
           icon={FileText}
-          accent="from-indigo-500/20 via-indigo-500/10 to-transparent"
-          description="All metadata entries"
+          tint="bg-blue-50 text-blue-700"
         />
         <StatCard
-          title="Recently Updated"
+          label="Genres / Categories"
+          value={numberFmt(genres.length)}
+          caption={genres.length ? genres.slice(0, 3).join(', ') + (genres.length > 3 ? '…' : '') : 'No categories yet'}
+          icon={Tags}
+          tint="bg-indigo-50 text-indigo-700"
+        />
+        <StatCard
+          label="Unique Authors"
+          value={numberFmt(uniqueAuthors)}
+          caption="Distinct author names in corpus"
+          icon={Users}
+          tint="bg-amber-50 text-amber-700"
+        />
+        <StatCard
+          label="Recently Updated"
           value={numberFmt(updatedCount)}
+          caption="Edited since first saved"
           icon={Activity}
-          accent="from-purple-500/20 via-purple-500/10 to-transparent"
-          description="Edited last sync"
-        />
-        <StatCard
-          title="Unique Authors (recent)"
-            value={numberFmt(uniqueAuthors)}
-          icon={Zap}
-          accent="from-amber-500/25 via-amber-500/10 to-transparent"
-          description="Distinct author names"
-        />
-        <StatCard
-          title="Recent Slice"
-          value={numberFmt(recentRecords.length)}
-          icon={Clock}
-          accent="from-green-500/25 via-green-500/10 to-transparent"
-          description="Shown below"
+          tint="bg-emerald-50 text-emerald-700"
         />
       </div>
 
-      {/* Recent Records Panel */}
-      <div className="rounded-2xl overflow-hidden border border-neutral-200/70 dark:border-neutral-700/60 bg-white/70 dark:bg-neutral-800/60 backdrop-blur shadow-sm">
-        <div className="px-6 py-4 flex items-center justify-between gap-4 border-b border-neutral-200/60 dark:border-neutral-700/60">
+      {/* Recent Records panel */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <Clock className="h-5 w-5 text-indigo-500" />
-            <h2 className="text-sm font-semibold tracking-wide uppercase text-neutral-700 dark:text-neutral-200">Recent Records</h2>
+            <Clock className="h-4 w-4 text-blue-700" aria-hidden="true" />
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-700">
+              Recent Records
+            </h2>
+            <span className="text-xs text-slate-500">
+              showing {recentRecords.length} of {allRecords.length}
+            </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
-            <span className="hidden sm:inline">Showing latest {recentRecords.length} updates</span>
+          {/* Instant client-side filter */}
+          <div className="relative w-full sm:w-72">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter by title or author…"
+              aria-label="Filter records by title or author"
+              className="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 transition-all duration-150 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
+            />
           </div>
         </div>
 
-        {error ? (
-          <div className="p-8 text-center space-y-4">
-            <AlertCircle className="h-10 w-10 text-red-500 mx-auto" />
-            <p className="text-sm font-medium text-red-600 dark:text-red-400">{error}</p>
+        {/* Genre filter pills */}
+        {genres.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 px-5 py-3">
             <button
-              onClick={handleRefresh}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 transition"
+              type="button"
+              onClick={() => setGenreFilter(null)}
+              aria-pressed={genreFilter === null}
+              className={`badge transition-all duration-150 ${
+                genreFilter === null
+                  ? 'bg-blue-700 text-white ring-1 ring-inset ring-blue-700'
+                  : 'badge-slate hover:bg-slate-200'
+              }`}
             >
-              <RefreshCcw className="h-4 w-4" /> Retry
+              All
+            </button>
+            {genres.map((g) => {
+              const active = genreFilter?.toLowerCase() === g.toLowerCase();
+              return (
+                <button
+                  key={g}
+                  type="button"
+                  onClick={() => setGenreFilter(active ? null : g)}
+                  aria-pressed={active}
+                  className={`badge transition-all duration-150 ${
+                    active ? 'bg-blue-700 text-white ring-1 ring-inset ring-blue-700' : `${genreBadgeClass(g)} hover:brightness-95`
+                  }`}
+                >
+                  {g}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {error ? (
+          <div className="space-y-4 p-8 text-center">
+            <AlertCircle className="mx-auto h-10 w-10 text-rose-500" aria-hidden="true" />
+            <p className="text-sm font-medium text-rose-600">{error}</p>
+            <button type="button" onClick={handleRefresh} className="btn-secondary mx-auto">
+              <RefreshCcw className="h-4 w-4" aria-hidden="true" /> Retry
             </button>
           </div>
         ) : recentRecords.length === 0 ? (
-          <div className="p-10 text-center space-y-6">
-            <FileText className="h-14 w-14 text-neutral-300 dark:text-neutral-600 mx-auto" />
-            <div className="space-y-2">
-              <p className="text-base font-medium text-neutral-700 dark:text-neutral-200">No records yet</p>
-              <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto">Create your first metadata record to populate the dashboard and begin organizing your corpus.</p>
+          <div className="space-y-5 p-10 text-center">
+            <FileText className="mx-auto h-12 w-12 text-slate-300" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-base font-medium text-slate-700">
+                {allRecords.length === 0 ? 'No records yet' : 'No records match your filter'}
+              </p>
+              {allRecords.length === 0 && (
+                <p className="mx-auto max-w-md text-sm text-slate-500">
+                  Create your first metadata record to populate the dashboard.
+                </p>
+              )}
             </div>
-            <Link
-              to="/create"
-              className="inline-flex items-center gap-2 rounded-lg px-5 py-2 text-sm font-semibold text-white shadow hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-indigo-500 bg-gradient-to-r from-indigo-600 via-purple-600 to-indigo-600 hover:from-indigo-500 hover:via-purple-500 hover:to-indigo-500 transition"
-            >
-              <Plus className="h-4 w-4" /> Create Record
-            </Link>
+            {allRecords.length === 0 && (
+              <Link to="/create" className="btn-primary">
+                <Plus className="h-4 w-4" aria-hidden="true" /> Create Record
+              </Link>
+            )}
           </div>
         ) : (
-          <ul className="divide-y divide-neutral-200/60 dark:divide-neutral-700/60">
-            {recentRecords.map(record => {
-              const title = record.metadata?.title || 'Untitled';
-              const authors = record.metadata?.authors;
-              const authorText = Array.isArray(authors) ? authors.join(', ') : authors;
+          <ul className="divide-y divide-slate-200">
+            {recentRecords.map((record) => {
+              const title = String(record.metadata?.title || 'Untitled');
+              const isSyriac = containsSyriac(title);
+              const authorText = getAuthorText(record);
               const genre = record.metadata?.genre;
               return (
-                <li key={record.id}>
-                  <Link
-                    to={`/records/${record.id}/edit`}
-                    className="group flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 px-6 py-4 hover:bg-indigo-50/60 dark:hover:bg-neutral-700/40 transition"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-100 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">
+                <li key={record.id} className="group transition-all duration-150 hover:bg-slate-50">
+                  <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          dir={isSyriac ? 'rtl' : undefined}
+                          lang={isSyriac ? 'syr' : undefined}
+                          className={`max-w-full truncate text-sm font-semibold text-slate-900 ${
+                            isSyriac ? 'syriac-text py-1 leading-[1.9]' : ''
+                          }`}
+                          title={title}
+                        >
                           {title}
                         </h3>
                         {genre && (
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 ring-1 ring-inset ring-indigo-400/30">
-                            {genre}
+                          <span className={`badge shrink-0 ${genreBadgeClass(String(genre))}`}>
+                            {String(genre)}
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-medium text-neutral-500 dark:text-neutral-400">
-                        <span className="truncate">ID: {record.id}</span>
-                        {authorText && <span className="truncate">Authors: {authorText}</span>}
+                      <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500">
+                        {authorText ? (
+                          <span className="inline-flex min-w-0 items-center gap-1">
+                            <Users className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                            <span className="truncate" title={authorText}>{authorText}</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 italic text-slate-400">
+                            <Users className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            Unknown author
+                          </span>
+                        )}
+                        <CopyIdButton id={record.id} />
                       </div>
                     </div>
-                    <div className="flex items-start sm:items-center gap-6 text-[11px] text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
-                      <span>Updated {formatDate(record.updatedAt || record.createdAt)}</span>
-                      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-indigo-100/80 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 ring-1 ring-inset ring-indigo-400/30 group-hover:bg-indigo-200/80 dark:group-hover:bg-indigo-800/50 transition-colors">
-                        <Pencil className="h-3 w-3" /> Edit
+                    <div className="flex shrink-0 items-center gap-3">
+                      <span className="whitespace-nowrap text-xs text-slate-500">
+                        Updated {formatDate(record.updatedAt || record.createdAt)}
                       </span>
+                      <Link
+                        to={`/records/${record.id}/edit`}
+                        className="btn-secondary !px-3 !py-1.5 text-xs"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" /> Edit
+                      </Link>
                     </div>
-                  </Link>
+                  </div>
                 </li>
               );
             })}
           </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 };
 
 interface StatCardProps {
-  title: string;
+  label: string;
   value: string | number;
-  icon: React.ComponentType<{ className?: string }>;
-  description?: string;
-  accent?: string; // gradient accent tailwind classes
+  caption?: string;
+  icon: ComponentType<{ className?: string }>;
+  tint?: string; // soft tinted classes for the icon badge
 }
 
-const StatCard = ({ title, value, icon: Icon, description, accent }: StatCardProps) => {
-  return (
-    <div className="relative group overflow-hidden rounded-2xl bg-white/70 dark:bg-neutral-800/60 backdrop-blur border border-neutral-200/70 dark:border-neutral-700/60 shadow-sm hover:shadow-md transition-shadow">
-      <div className={`pointer-events-none absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity bg-gradient-to-br ${accent || 'from-indigo-500/10 via-indigo-500/5 to-transparent'}`} />
-      <div className="relative p-5 flex flex-col gap-4">
-        <div className="flex items-start justify-between">
-          <div className="space-y-1">
-            <p className="text-[11px] uppercase tracking-wide font-semibold text-neutral-500 dark:text-neutral-400">
-              {title}
-            </p>
-            <div className="flex items-baseline gap-2">
-              <span className="text-3xl font-bold bg-gradient-to-r from-neutral-900 via-neutral-800 to-neutral-900 dark:from-neutral-100 dark:via-neutral-50 dark:to-neutral-100 bg-clip-text text-transparent">
-                {value}
-              </span>
-            </div>
-          </div>
-          <div className="p-2 rounded-xl bg-gradient-to-br from-indigo-500/15 via-purple-500/10 to-transparent text-indigo-600 dark:text-indigo-400 shadow-inner ring-1 ring-inset ring-indigo-500/20">
-            <Icon className="h-5 w-5" />
-          </div>
-        </div>
-        {description && (
-          <p className="text-[11px] leading-relaxed text-neutral-500 dark:text-neutral-400/80">
-            {description}
-          </p>
-        )}
-      </div>
+const StatCard = ({ label, value, caption, icon: Icon, tint }: StatCardProps) => (
+  <div className="card flex items-start justify-between gap-3 p-5 transition-all duration-150 hover:shadow-md">
+    <div className="min-w-0">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="mt-1 text-2xl font-bold text-slate-900">{value}</p>
+      {caption && (
+        <p className="mt-1 truncate text-xs text-slate-500" title={caption}>
+          {caption}
+        </p>
+      )}
     </div>
-  );
-};
+    <div className={`shrink-0 rounded-lg p-2 ${tint || 'bg-blue-50 text-blue-700'}`}>
+      <Icon className="h-5 w-5" aria-hidden="true" />
+    </div>
+  </div>
+);
 
 export default Dashboard;

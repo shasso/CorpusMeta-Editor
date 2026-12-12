@@ -1,23 +1,91 @@
-:root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
 
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+@layer base {
+  :root {
+    color-scheme: light;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
 
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  body {
+    @apply bg-slate-50 text-slate-900;
+    font-family:
+      'Inter Variable',
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      Roboto,
+      Helvetica,
+      Arial,
+      sans-serif;
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
 }
 
-/* Syriac script support: Idiqlat primary, Noto Sans Syriac backup */
+@layer components {
+  /* Card/panel surface: white with slate-200 border, rounded-xl */
+  .card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+  }
+
+  /* Primary brand action: Lapis Blue */
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2
+      text-sm font-semibold text-white transition-all duration-150
+      hover:bg-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500
+      focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  /* Secondary action: bordered neutral */
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-slate-300
+      bg-white px-4 py-2 text-sm font-medium text-slate-700 transition-all duration-150
+      hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500
+      focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  /* Subtle colored pill badge for genre/category */
+  .badge {
+    @apply inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold
+      uppercase tracking-wide;
+  }
+
+  /* Genre pill palettes (soft tints, ring inset) */
+  .badge-indigo {
+    @apply bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200;
+  }
+  .badge-amber {
+    @apply bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200;
+  }
+  .badge-emerald {
+    @apply bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200;
+  }
+  .badge-rose {
+    @apply bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200;
+  }
+  .badge-sky {
+    @apply bg-sky-50 text-sky-700 ring-1 ring-inset ring-sky-200;
+  }
+  .badge-slate {
+    @apply bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200;
+  }
+}
+
+/* Syriac script support: Idiqlat primary, Noto Sans Syriac backup.
+   Generous line-height so East Syriac vowel diacritics (zlama, pthaha,
+   zqapa, …) are never clipped; RTL direction with bidi isolation. */
 .syriac-text {
-  font-family: 'Idiqlat', 'Noto Sans Syriac', 'East Syriac Adiabene', 'Estrangelo Edessa', serif;
+  font-family:
+    'Idiqlat', 'Noto Sans Syriac', 'East Syriac Adiabene', 'Estrangelo Edessa', serif;
   direction: rtl;
   unicode-bidi: isolate;
+  line-height: 1.9;
 }
 
 /* RTL support for elements marked with dir="rtl" */
@@ -25,56 +93,7 @@
   direction: rtl;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
-a:hover {
-  color: #535bf2;
-}
-
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
+/* Skeleton shimmer for loading states */
+.skeleton {
+  @apply animate-pulse rounded-md bg-slate-200;
 }
