@@ -13,6 +13,18 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Syriac script support: Idiqlat primary, Noto Sans Syriac backup */
+.syriac-text {
+  font-family: 'Idiqlat', 'Noto Sans Syriac', 'East Syriac Adiabene', 'Estrangelo Edessa', serif;
+  direction: rtl;
+  unicode-bidi: isolate;
+}
+
+/* RTL support for elements marked with dir="rtl" */
+[dir='rtl'] {
+  direction: rtl;
+}
+
 a {
   font-weight: 500;
   color: #646cff;
