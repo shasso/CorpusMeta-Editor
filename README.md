@@ -1,6 +1,6 @@
 # CorpusMeta Editor
 
-CorpusMeta Editor is a full-stack web application for managing and organizing metadata for corpus items with dynamic fields and flexible data structures. Built with React TypeScript frontend, Node.js backend, and MongoDB database.
+CorpusMeta Editor is a full-stack web application for managing and organizing metadata for corpus items with dynamic fields and flexible data structures. Built with React TypeScript frontend, Node.js backend, and MongoDB database. Optimized for cataloging Modern Assyrian / Syriac corpus metadata, including full bidirectional (Syriac RTL + English LTR) display support.
 
 ## Features
 
@@ -11,26 +11,28 @@ CorpusMeta Editor is a full-stack web application for managing and organizing me
 - ✅ **Full CRUD Operations** - Create, Read, Update, Delete metadata records
 - ✅ **Extensible Search System** - Multi-field search with Strategy pattern architecture
 - ✨ **Stunning Search Interface** - Beautiful modern UI with indigo-purple-pink gradients and sophisticated animations
-- 🎨 **Modern Visual Design** - Backdrop blur effects, smooth transforms, elegant gradient backgrounds
+- 🎨 **"Archival Slate & Lapis" Design System** - Clean Tailwind-based theme: slate-50 page background, white cards with slate-200 borders, Lapis Blue (`#1D4ED8`) primary accent
 - 🔄 **Smart Search Modes** - Toggle between Quick Search and Advanced Search with seamless transitions
 - 💫 **Enhanced UX Features** - Visual feedback, clipboard notifications, comprehensive icon mapping
 - ✅ **Multi-field Search** - Search by ID, title, authors, subtitle, genre, country, year, and more
 - ✅ **Smart Search Features** - Range search for years, array search for authors, dropdown filters
 - 📱 **Fully Responsive Design** - Optimized for desktop, tablet, and mobile with adaptive layouts
+- 🈀 **Syriac Script Support** - Automatic RTL detection for Syriac titles (`dir="rtl"`, `lang="syr"`) with generous line-height so East Syriac vowel diacritics (zlama, pthaha, zqapa, …) are never clipped
+- 🏷️ **Genre Pill Badges** - Record categories rendered as subtle colored pill badges (indigo, amber, emerald, rose, sky) with uppercase tracking
 - ✅ **Field Validation** - Data integrity with Joi validation
 - ✅ **Unicode Support** - International content support
-- ✅ **Real-time Dashboard** - Statistics and recent records overview
+- 📊 **Modern Dashboard** - Compact header row, responsive 4-column KPI stat cards (Total Records, Genres/Categories, Unique Authors, Recently Updated), loading skeletons, and client-side title/author search + genre filtering for Recent Records
 - ✅ **Fallback Storage** - Works with or without database connection
 
 ## Technology Stack
 
 ### Frontend
 
-- **React 18** - Modern React with hooks
+- **React 19** - Modern React with hooks
 - **TypeScript** - Type safety and better development experience
 - **Vite 4.5.3** - Fast build tool and development server
 - **React Router 6.20.1** - Client-side routing
-- **Tailwind CSS** - Utility-first CSS framework
+- **Tailwind CSS 3.4.17** - Utility-first CSS framework (with PostCSS + Autoprefixer) powering the "Archival Slate & Lapis" theme
 - **Lucide React** - Beautiful icons
 - **Axios** - HTTP client for API calls
 
@@ -79,6 +81,8 @@ metadata-editor/
 │   │   ├── index.js             # Express server
 │   │   └── package.json         # Backend dependencies
 │   ├── docker-compose.yml       # Docker configuration
+│   ├── docker-manager.bat        # Windows convenience script for Docker Compose commands
+│   ├── docker-manager.sh         # macOS/Linux equivalent convenience script
 │   ├── mongo-init.js            # MongoDB initialization
 │   └── package.json             # Frontend dependencies
 └── README.md                    # This file
@@ -249,15 +253,32 @@ Comprehensive search across all available fields with sophisticated UI:
 
 ### Navigation
 
-- **Intuitive menu**: Clear navigation between dashboard, create, search, and records
+- **Sticky top navbar**: Brand mark ("CorpusMeta Editor" + MIMALT subtitle badge) on the left, clean nav tabs on the right with active-route pill highlighting, and a prominent "+ New Record" primary CTA
+- **Mobile responsive**: Compact horizontal nav collapses into a hamburger menu on small screens
 - **Breadcrumb trails**: Easy navigation within record editing
 - **Quick links**: Direct access to common actions
+- **Understated footer**: MIMALT / Sparksoft Systems attribution separated by a subtle top border
 
 ### Dashboard Features
 
-- **Statistics overview**: Total records, recent additions
-- **Recent records**: Quick access to latest entries
-- **Search shortcuts**: Direct links to search functionality
+The dashboard was fully redesigned for scannability and above-the-fold density:
+
+- **Compact horizontal page header**: Title, subtitle, live "Updated HH:MM" timestamp, and Refresh / New Record actions in a single flex row
+- **Responsive 4-column KPI stat cards** (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`):
+  - **Total Records** – all metadata entries
+  - **Genres / Categories** – distinct categories present in the corpus (replaces the old unhelpful "Recent Slice" metric)
+  - **Unique Authors** – distinct author names across all records
+  - **Recently Updated** – records edited since first saved
+  - Each card shows a muted label, bold numeric value, soft tinted icon badge, and a helper caption
+- **Bidirectional Recent Records list**:
+  - Syriac titles are auto-detected (Unicode U+0700–U+074F) and rendered with `dir="rtl"`, `lang="syr"`, and `line-height: 1.9` so East Syriac vowel diacritics are never clipped
+  - Genre pill badges with deterministic soft coloring
+  - Author line with a user icon and a muted italic "Unknown author" fallback
+  - Truncated monospace UUIDs with one-click copy-to-clipboard and check-mark feedback
+  - Accessible bordered Edit button per row
+- **Instant client-side filtering**: Free-text title/author search box plus clickable genre filter pills (with an "All" reset) — no extra API calls
+- **Loading skeletons**: Pulse skeletons mirror the final layout (header, KPI grid, list) during initial load and refresh to prevent layout shift
+- **Empty & error states**: Distinct messaging for "no records yet" vs "no filter matches", and a retry action on API failure
 
 ## Running the Full Stack
 
@@ -294,6 +315,32 @@ docker compose logs -f
 # Stop all services
 docker compose down
 ```
+
+### Option 3: Using docker-manager.bat (Windows Convenience Script)
+
+A Windows batch script (`docker-manager.bat`) in the project root wraps the most common Docker Compose operations behind short commands (an equivalent `docker-manager.sh` is provided for macOS/Linux):
+
+```bat
+REM From the corpusmeta-editor directory
+docker-manager.bat start     REM Start all services (MongoDB, backend, frontend) in detached mode
+docker-manager.bat stop      REM Stop all services
+docker-manager.bat restart   REM Stop then start all services
+docker-manager.bat logs      REM Follow logs from all services (Ctrl+C to exit)
+docker-manager.bat status    REM Show container status (docker compose ps)
+docker-manager.bat build     REM Build all service images (uses Docker layer cache)
+docker-manager.bat build backend REM Build a single service image (mongodb | backend | frontend)
+docker-manager.bat clean     REM DESTRUCTIVE: remove containers, volumes, and orphans, then rebuild with --no-cache
+```
+
+Running the script without arguments (or with an unknown argument) prints the same command reference.
+
+**Notes:**
+
+- Both scripts use the modern `docker compose` (space-separated) CLI and verify it is available before running anything.
+- Both scripts `cd` into their own directory first, so they can be run from anywhere (even another folder or a different drive mapping).
+- `clean` is destructive and interactive: the script prints a warning and requires you to type `CLEAN` (case-insensitive) to proceed — any other input cancels without touching Docker. Since `docker compose down -v` removes named volumes, **MongoDB data will be lost**; use the Reset Database section instead if you want to keep data.
+- The Windows script switches the console code page to UTF-8 (`chcp 65001`) so emoji output renders correctly in any console.
+- Service URLs when started via the script: Frontend `http://localhost:3000`, Backend API `http://localhost:5000`, MongoDB `localhost:27017`.
 
 ## API Documentation
 
@@ -493,6 +540,21 @@ If you manually remove all fields, you can re-add them with the Add Core Fields 
 ## UI Primitives & Design System (Unreleased)
 
 A lightweight component + token layer standardizes styling and accelerates future UI work.
+
+### Design Tokens & Tailwind Theme (`src/index.css`, `tailwind.config.js`)
+
+The global theme follows the **"Archival Slate & Lapis"** palette, defined as Tailwind `@layer components` classes in `src/index.css`:
+
+| Token / Class | Description |
+| --- | --- |
+| `bg-slate-50` (`#F8FAFC`) | Page background |
+| `.card` | White surface, `1px solid #E2E8F0` (slate-200) border, `rounded-xl`, subtle shadow |
+| `text-slate-900` / `text-slate-600` | Primary / secondary text |
+| `.btn-primary` | Lapis Blue (`#1D4ED8`) primary action with focus ring and disabled states |
+| `.btn-secondary` | Bordered neutral (`border-slate-300`, `hover:bg-slate-50`) |
+| `.badge` + `.badge-indigo/-amber/-emerald/-rose/-sky/-slate` | Subtle colored pill badges for genre/category values |
+| `.syriac-text` | Syriac font stack (Idiqlat → Noto Sans Syriac → East Syriac Adiabene), `direction: rtl`, `unicode-bidi: isolate`, `line-height: 1.9` |
+| `.skeleton` | Pulse shimmer for loading placeholders |
 
 ### Primitive Components (Location: `src/components/ui/`)
 
@@ -795,12 +857,22 @@ For support, please create an issue in the repository or contact the development
 
 ---
 
-**Last Updated**: August 12, 2025
-**Version**: 1.3.0
+**Last Updated**: December 11, 2026
+**Version**: 1.4.0
 
 ## Version History
 
-### v1.3.0 (Current) - Beautiful Search Interface Redesign
+### v1.4.0 (Current) - "Archival Slate & Lapis" Frontend Modernization
+
+- 🎨 **New Design System**: Adopted Tailwind CSS 3.4.17 with the "Archival Slate & Lapis" light theme — slate-50 page background, white `rounded-xl` cards with slate-200 borders, Lapis Blue (`#1D4ED8`) primary accent
+- 🧭 **Responsive Sticky Navbar**: Brand + MIMALT badge, active-route pill highlighting, prominent "+ New Record" CTA, and a mobile hamburger menu
+- 📊 **Redesigned Dashboard**: Compact horizontal page header, responsive 4-column KPI stat cards (Total Records, Genres/Categories, Unique Authors, Recently Updated) with tinted icon badges and captions — fixing the vertical stacking issue that pushed records off-screen
+- 🈀 **Bidirectional Record List**: Automatic Syriac detection renders RTL titles with `dir="rtl"`, `lang="syr"`, and `line-height: 1.9` so East Syriac vowel diacritics are never clipped; genre pill badges; graceful "Unknown author" state; truncated monospace UUIDs with one-click copy
+- 🔍 **Instant Client-Side Filtering**: Title/author search box and genre filter pills above the Recent Records list — no extra API calls
+- 💀 **Loading Skeletons**: Pulse skeletons mirroring the final layout during load and refresh, plus smooth `transition-all duration-150` hover treatments
+- 🔒 **Preserved Logic**: All routing, API calls, and state management unchanged — presentation layer only
+
+### v1.3.0 - Beautiful Search Interface Redesign
 
 - 🎨 **Completely Redesigned Search UI**: Stunning modern interface with sophisticated gradient backgrounds (indigo-purple-pink)
 - ✨ **Enhanced Visual Design**: Backdrop blur effects, smooth transform animations, elegant typography, and perfect spacing
@@ -833,13 +905,3 @@ For support, please create an issue in the repository or contact the development
 
 - Basic metadata editor functionality
 - Simple record management
-
-Features added in v1.3.0:
-
-- Completely redesigned search interface with stunning indigo-purple-pink gradients
-- Enhanced visual design with backdrop blur effects and smooth animations
-- Search mode toggle with seamless transitions between Quick and Advanced modes
-- Comprehensive icon mapping and visual feedback systems
-- Fully responsive design optimized for all device types
-- Sophisticated component architecture with improved state management
-- Modern glassmorphism design language throughout the interface
