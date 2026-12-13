@@ -13,6 +13,12 @@ RUN npm ci
 # Copy source code
 COPY . .
 
+# VITE_* env vars must be declared as build args to be available at build time.
+# Without this, import.meta.env.VITE_API_URL is undefined and the app falls back
+# to http://localhost:5000/api (which breaks on any device that isn't the host).
+ARG VITE_API_URL=/api
+ENV VITE_API_URL=$VITE_API_URL
+
 # Build the application
 RUN npm run build
 

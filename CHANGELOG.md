@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed JSON syntax error in package.json after rename
 - Removed unused 'year' variable from Layout.tsx
 - Corrected dashboard and create redirect links to use canonical route `/records/:id/edit` instead of incorrect `/edit/:id` path causing blank edit page.
-- **Stale API responses on iOS Safari**: backend now sends `Cache-Control: no-store` on all `/api` responses; without it, iOS Safari heuristically cached JSON GETs and served stale record counts (e.g. dashboard showing an old total) from device cache.
+- **Stale/fake record counts on remote devices (root cause)**: frontend Dockerfile never declared `ARG VITE_API_URL`, so the build arg in docker-compose.yml was dropped and `http://localhost:5000/api` was baked into the bundle. On any device other than the Docker host, API calls failed and axios silently fell back to 2 hardcoded mock records. Fixed by declaring the build arg; backend now also sends `Cache-Control: no-store` on all `/api` responses as defense-in-depth.
 - **Frontend container health check**: switched healthcheck URL from `localhost` to `127.0.0.1` — busybox `wget` resolved `localhost` to IPv6 `::1` while nginx only listens on IPv4, leaving the container permanently "unhealthy".
 
 ### Added
