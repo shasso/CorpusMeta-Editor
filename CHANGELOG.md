@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed JSON syntax error in package.json after rename
 - Removed unused 'year' variable from Layout.tsx
 - Corrected dashboard and create redirect links to use canonical route `/records/:id/edit` instead of incorrect `/edit/:id` path causing blank edit page.
+- **Stale API responses on iOS Safari**: backend now sends `Cache-Control: no-store` on all `/api` responses; without it, iOS Safari heuristically cached JSON GETs and served stale record counts (e.g. dashboard showing an old total) from device cache.
+- **Frontend container health check**: switched healthcheck URL from `localhost` to `127.0.0.1` — busybox `wget` resolved `localhost` to IPv6 `::1` while nginx only listens on IPv4, leaving the container permanently "unhealthy".
 
 ### Added
 

@@ -16,6 +16,14 @@ app.use(helmet());
 app.use(cors());
 app.use(express.json());
 
+// Never let browsers cache API responses — iOS Safari in particular will
+// heuristically cache JSON GETs when no Cache-Control header is sent,
+// which can serve stale record counts from an earlier server state.
+app.use('/api', (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
 //  MongoDB connection
 let db;
 let searchEngine;
