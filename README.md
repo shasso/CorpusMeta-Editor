@@ -838,6 +838,42 @@ npm run build
 npm run preview
 ```
 
+## TODO / Future Work
+
+### 🌐 Remote MongoDB Access via Twingate (plan for deploying to another server)
+
+Plan for accessing MongoDB from a notebook (Compass / mongosh) when the stack is deployed on a separate server (e.g. `192.168.36.x`) and Twingate is used as the access layer. Twingate replaces both "expose Mongo to the LAN" and "SSH tunnel" with an identity-aware overlay:
+
+- A **Twingate Connector** runs on (or near) the Mongo server. It makes only **outbound** connections (443) to Twingate's service — nothing inbound is opened on the server, no port forwarding, no LAN exposure.
+- Define a **Resource** in the Twingate admin console (address = server IP/hostname, port = `27017`) and assign it to a group.
+- Any client with the Twingate app (the notebook) gets that resource routed through the WireGuard-based overlay to the connector, which forwards to Mongo on the private network. To Compass, `192.168.36.x:27017` simply appears to be there.
+
+**Key decision — the Docker port binding on the Mongo server:**
+
+| Scenario | Binding in `docker-compose.yml` | Result |
+| --- | --- | --- |
+| Connector on the **same machine** as MongoDB (recommended) | Keep `"127.0.0.1:27017:27017"` (current setting) | Connector reaches Mongo via loopback; port 27017 is never visible to the LAN — Twingate becomes the *only* path in (maximum hardening) |
+| Connector on a **different machine** in the same subnet | `"192.168.36.x:27017:27017"` (bind to the server's LAN IP) or `0.0.0.0` + a firewall rule allowing 27017 only from the connector's IP | The connector must reach Mongo over the LAN, so some LAN-scope exposure returns (mitigated by the firewall rule + strong Mongo auth) |
+
+**Steps (notebook → Compass):**
+
+1. **On the Mongo server:** deploy the stack (`docker compose up -d`), install the Twingate client/connector, and authorize the connector in the admin console.
+2. **Admin console:** create a Resource (e.g. name `Mongo-Prod`, address `192.168.36.x` or an internal DNS name, port `27017`, protocol TCP); assign it to the admin group.
+3. **On the notebook:** Twingate client on → Compass connection string:
+
+   ```
+   mongodb://<MONGO_ROOT_USERNAME>:<MONGO_ROOT_PASSWORD>@192.168.36.x:27017/?authSource=admin
+   ```
+
+   The Twingate client transparently intercepts traffic to the resource address and routes it via the connector — no tunnel command to remember.
+
+**Caveats:**
+
+- Twingate secures the *network path* (encryption + identity-based access control), but MongoDB auth still applies — keep `MONGO_ROOT_PASSWORD` strong; Compass still needs credentials. Defense in depth: Twingate at the network layer, auth at the data layer.
+- Anyone in the assigned Twingate group can reach port 27017 — scope the Resource to a group carefully if more users are added later.
+- Even if the notebook is on the same physical LAN as the server, the Twingate client takes precedence for resource addresses, so traffic still flows through the connector (and with the loopback binding, no LAN path exists at all).
+
+
 ## Contributing
 
 1. Fork the repository
