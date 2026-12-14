@@ -1,6 +1,9 @@
 import { MongoClient } from 'mongodb';
+import { resolveMongoUri } from './utils/mongo-uri.js';
 
-const uri = 'mongodb://admin:password123@localhost:27017/metadata-editor?authSource=admin';
+// Env-gated: uses MONGODB_URI, or builds the URI from MONGO_ROOT_USERNAME /
+// MONGO_ROOT_PASSWORD (see .env.example). No hardcoded credentials.
+const uri = resolveMongoUri();
 
 async function testConnection() {
   const client = new MongoClient(uri, {

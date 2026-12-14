@@ -6,10 +6,13 @@ import { v4 as uuidv4 } from 'uuid';
 import Joi from 'joi';
 import { loadOptions } from './utils/options-loader.js';
 import { MetadataSearchEngine } from './utils/search-engine.js';
+import { resolveMongoUri } from './utils/mongo-uri.js';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://admin:password123@localhost:27017/metadata-editor?authSource=admin';
+// Env-gated: resolved from MONGODB_URI or MONGO_ROOT_USERNAME/MONGO_ROOT_PASSWORD.
+// No hardcoded fallback credentials — exits with a clear error if none are set.
+const MONGODB_URI = resolveMongoUri();
 
 // Middleware
 app.use(helmet());

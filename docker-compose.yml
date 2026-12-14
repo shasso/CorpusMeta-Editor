@@ -11,7 +11,12 @@ services:
       MONGO_APP_USERNAME: ${MONGO_APP_USERNAME:-metadata_user}
       MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
     ports:
-      - "27017:27017"
+      # Hardening: bind the published Mongo port to the host loopback interface
+      # only, so it is NOT reachable from the LAN. The backend container reaches
+      # MongoDB over the internal Docker network (service name `mongodb:27017`),
+      # which is unaffected by this binding. Host tools (mongosh/Compass on this
+      # machine) can still connect via 127.0.0.1:27017.
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongodb_data:/data/db
       - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro

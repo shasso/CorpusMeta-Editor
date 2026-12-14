@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **No hardcoded fallback credentials in server code**: `server/index.js` and `server/test-connection.js` previously fell back to `admin:password123` when `MONGODB_URI` was unset. Both now resolve the connection string via the new shared helper `server/utils/mongo-uri.js` — from `MONGODB_URI`, else from `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` (optionally `MONGO_HOST` / `MONGO_PORT` / `MONGO_INITDB_DATABASE`) — exiting immediately with a clear error if no credentials are present in the environment.
+- **MongoDB port no longer published to the LAN**: the compose port mapping changed from `27017:27017` (all host interfaces) to `127.0.0.1:27017:27017` (host loopback only). Container-to-container traffic is unaffected (backend uses the internal Docker network); host-side tools can still connect via `127.0.0.1:27017`.
 - **MongoDB credentials moved out of committed files**: `docker-compose.yml` now interpolates `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` / `MONGO_APP_PASSWORD` from a git-ignored `.env` (template: `.env.example`) using fail-fast `${VAR:?...}` syntax, and `mongo-init.js` reads credentials from the container environment. `.env` added to `.gitignore` and `.dockerignore`. Existing data volumes keep the old root password until rotated once via `db.updateUser` (done on this host).
 
 ### Added
