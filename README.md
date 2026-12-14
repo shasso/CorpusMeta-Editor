@@ -155,8 +155,7 @@ The MongoDB container will be available at:
 
 - **Host**: `localhost:27017`
 - **Database**: `metadata-editor`
-- **Username**: `admin`
-- **Password**: `password123`
+- **Username / Password**: defined in `.env` (`MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` — see `.env.example`)
 
 ### 4. Start the Backend Server
 
@@ -740,8 +739,8 @@ class CustomSearchStrategy extends SearchStrategy {
 ### Database Operations
 
 ```bash
-# Connect to MongoDB
-docker exec -it metadata-editor-mongodb mongosh -u admin -p password123 --authenticationDatabase admin
+# Connect to MongoDB (credentials come from the container environment / .env)
+docker exec -it metadata-editor-mongodb sh -c 'mongosh -u "$MONGO_INITDB_ROOT_USERNAME" -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin'
 
 # View databases
 show dbs
@@ -813,13 +812,13 @@ docker compose up -d mongodb
 
 ### Environment Variables
 
-Create `.env` files for production:
+Create `.env` files for production (for the Docker Compose stack, copy `.env.example` to `.env` and set strong passwords):
 
 **Backend (.env)**:
 
 ```env
 PORT=5000
-MONGODB_URI=mongodb://admin:password123@mongodb:27017/metadata-editor?authSource=admin
+MONGODB_URI=mongodb://<MONGO_ROOT_USERNAME>:<MONGO_ROOT_PASSWORD>@mongodb:27017/metadata-editor?authSource=admin
 NODE_ENV=production
 ```
 

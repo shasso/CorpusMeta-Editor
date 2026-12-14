@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stale/fake record counts on remote devices (root cause)**: frontend Dockerfile never declared `ARG VITE_API_URL`, so the build arg in docker-compose.yml was dropped and `http://localhost:5000/api` was baked into the bundle. On any device other than the Docker host, API calls failed and axios silently fell back to 2 hardcoded mock records. Fixed by declaring the build arg; backend now also sends `Cache-Control: no-store` on all `/api` responses as defense-in-depth.
 - **Frontend container health check**: switched healthcheck URL from `localhost` to `127.0.0.1` — busybox `wget` resolved `localhost` to IPv6 `::1` while nginx only listens on IPv4, leaving the container permanently "unhealthy".
 
+### Security
+
+- **MongoDB credentials moved out of committed files**: `docker-compose.yml` now interpolates `MONGO_ROOT_USERNAME` / `MONGO_ROOT_PASSWORD` / `MONGO_APP_PASSWORD` from a git-ignored `.env` (template: `.env.example`) using fail-fast `${VAR:?...}` syntax, and `mongo-init.js` reads credentials from the container environment. `.env` added to `.gitignore` and `.dockerignore`. Existing data volumes keep the old root password until rotated once via `db.updateUser` (done on this host).
+
 ### Added
 
 - Automatic core field bootstrap (title, subtitle, authors, genre, year, country) in EditRecord when a record has no metadata; optional Add Core Fields button.
